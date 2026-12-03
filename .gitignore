@@ -1,0 +1,4 @@
+/bin/
+/clipgo
+*.test
+coverage.out
