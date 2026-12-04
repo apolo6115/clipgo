@@ -15,12 +15,17 @@ import (
 
 const appID = "dev.clipgo.ClipGo"
 
+var version = "dev"
+
 func main() {
 	daemonMode := false
 	for _, arg := range os.Args[1:] {
-		if arg == "--daemon" {
+		switch arg {
+		case "--version", "-v":
+			fmt.Printf("clipgo %s\n", version)
+			os.Exit(0)
+		case "--daemon":
 			daemonMode = true
-			break
 		}
 	}
 

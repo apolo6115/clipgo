@@ -1,5 +1,7 @@
 # ClipGo
 
+[![CI](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml/badge.svg)](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml)
+
 Gestor de portapapeles nativo para **Linux (Zorin OS / GNOME)** escrito en **Go** con **GTK 4 + Libadwaita**, inspirado en el historial `Win + V` de Windows.
 
 ## Características (v0.2 — X11)
@@ -17,20 +19,30 @@ Gestor de portapapeles nativo para **Linux (Zorin OS / GNOME)** escrito en **Go*
   - `Supr` para eliminar el elemento seleccionado
   - `Esc` o clic fuera para ocultar la ventana
 
-## Requisitos en Zorin OS 18.1 / Ubuntu 24.04
+## Instalación rápida (`.deb` en Zorin OS / Ubuntu 24.04)
+
+Descarga el paquete `clipgo_0.2.0_amd64.deb` desde [Releases](https://github.com/apolo6115/clipgo/releases) e instálalo con:
+
+```bash
+sudo apt install ./clipgo_0.2.0_amd64.deb
+```
+
+Luego asigna el atajo **`Super + V`** en GNOME (libera `<Super>v` de la bandeja de notificaciones conservando `<Super>m`) e inicia ClipGo en segundo plano:
+
+```bash
+gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
+# También puedes asignarlo en Configuración → Teclado → Atajos personalizados:
+# Nombre: ClipGo | Comando: /usr/bin/clipgo | Atajo: Super+V
+clipgo --daemon &
+```
+
+## Compilar e instalar desde el código fuente
+
+Requiere **Go 1.27+** (`go.mod`) y los encabezados de desarrollo:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libgirepository1.0-dev xdotool x11-utils
-```
-
-*(Nota: `x11-utils` provee `xprop`, incluido por defecto en sesiones X11 de Zorin OS).*
-
-Además requiere **Go 1.22+** (probado con **Go 1.27.4**).
-
-## Instalación
-
-```bash
 ./scripts/install.sh
 ```
 
@@ -55,6 +67,8 @@ El historial se guarda localmente en `~/.local/share/clipgo/` (`history.json` e 
 - **Fase 1 (actual)**: Zorin OS / GNOME sobre **X11** (`gtk4` + `libadwaita` + `xdotool`).
 - **Fase 2**: Soporte para **Wayland** aislado en `internal/clipboard`.
 
-## Licencia
+## Contribuir y licencia
+
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para guías de desarrollo y pruebas.
 
 Distribuido bajo licencia **GPL-3.0**. Consulta el archivo [LICENSE](LICENSE).

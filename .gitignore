@@ -1,4 +1,5 @@
 /bin/
+/dist/
 /clipgo
 *.test
 coverage.out
