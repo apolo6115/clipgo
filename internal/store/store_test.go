@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -243,5 +244,31 @@ func TestImageFilePathRejectsTraversal(t *testing.T) {
 	}
 	if _, err := s.ImageFilePath(Item{ImagePath: "../escape.png"}); err == nil {
 		t.Fatalf("expected traversal path to be rejected")
+	}
+}
+
+func TestSizeLimits(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir, 50)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	bigText := string(bytes.Repeat([]byte("a"), MaxTextBytes+1))
+	if _, changed, err := s.AddText(bigText); err != nil || changed {
+		t.Fatalf("expected oversized text ignored, got changed=%v err=%v", changed, err)
+	}
+
+	bigImg := bytes.Repeat([]byte{0x89}, MaxImageBytes+1)
+	if _, changed, err := s.AddImage(bigImg, 100, 100); err != nil || changed {
+		t.Fatalf("expected oversized image ignored, got changed=%v err=%v", changed, err)
+	}
+
+	if got := s.List(""); len(got) != 0 {
+		t.Fatalf("expected empty store, got %d items", len(got))
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "images"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("expected no image files written, entries=%d err=%v", len(entries), err)
 	}
 }

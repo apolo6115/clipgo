@@ -2,11 +2,13 @@
 
 Gestor de portapapeles nativo para **Linux (Zorin OS / GNOME)** escrito en **Go** con **GTK 4 + Libadwaita**, inspirado en el historial `Win + V` de Windows.
 
-## Características (v0.1 — X11)
+## Características (v0.2 — X11)
 
 - **Interfaz nativa GTK 4 / Libadwaita**: sigue automáticamente el tema claro/oscuro y acento de Zorin OS.
-- **Atajo global `Super + V`**: abre y oculta al instante la ventana flotante de instancia única.
-- **Texto e imágenes (PNG)**: captura copias en segundo plano (`--daemon`) con deduplicación SHA-256.
+- **Atajo global `Super + V`**: abre la ventana cerca del cursor (dentro de los bordes de pantalla) y la oculta al instante.
+- **Texto e imágenes (PNG)**: captura copias en segundo plano (`--daemon`) con deduplicación SHA-256 y límites de tamaño (`512 KB` texto / `10 MB` imagen).
+- **Pegado inteligente en terminales**: detecta la ventana activa vía `xprop` y usa `Ctrl+Shift+V` en terminales Linux o `Ctrl+V` en aplicaciones normales.
+- **Privacidad**: botón de **Pausa (modo privado)** e ignorado automático de copias marcadas por gestores de contraseñas (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).
 - **Fijar (Pin)**: conserva elementos importantes arriba del todo incluso al limpiar el historial.
 - **Búsqueda instantánea y navegación por teclado**:
   - Escribir para filtrar al instante
@@ -19,8 +21,10 @@ Gestor de portapapeles nativo para **Linux (Zorin OS / GNOME)** escrito en **Go*
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libgirepository1.0-dev xdotool
+sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libgirepository1.0-dev xdotool x11-utils
 ```
+
+*(Nota: `x11-utils` provee `xprop`, incluido por defecto en sesiones X11 de Zorin OS).*
 
 Además requiere **Go 1.22+** (probado con **Go 1.27.4**).
 

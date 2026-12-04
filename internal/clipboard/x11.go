@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +25,37 @@ var imageMIMETypes = []string{
 	"image/tiff",
 }
 
+var sensitiveMIMETypes = []string{
+	"x-kde-passwordManagerHint",
+	"application/x-password",
+	"application/x-keepass",
+}
+
+var terminalClasses = map[string]bool{
+	"gnome-terminal":        true,
+	"gnome-terminal-server": true,
+	"kgx":                   true,
+	"tilix":                 true,
+	"kitty":                 true,
+	"alacritty":             true,
+	"wezterm":               true,
+	"konsole":               true,
+	"xfce4-terminal":        true,
+	"terminator":            true,
+	"xterm":                 true,
+	"urxvt":                 true,
+	"rxvt":                  true,
+	"st":                    true,
+	"ghostty":               true,
+	"guake":                 true,
+	"tilda":                 true,
+	"ptyxis":                true,
+	"blackbox":              true,
+	"qterminal":             true,
+	"lxterminal":            true,
+	"mate-terminal":         true,
+}
+
 // Manager bridges GdkClipboard (X11) with the local history store and xdotool auto-paste.
 type Manager struct {
 	clip       *gdk.Clipboard
@@ -31,6 +64,7 @@ type Manager struct {
 	pasteDelay time.Duration
 
 	mu            sync.Mutex
+	paused        bool
 	suppressHash  string
 	suppressUntil time.Time
 }
@@ -46,8 +80,29 @@ func New(clip *gdk.Clipboard, st *store.Store, onChange func()) *Manager {
 	return m
 }
 
+func (m *Manager) SetPaused(paused bool) {
+	m.mu.Lock()
+	m.paused = paused
+	m.mu.Unlock()
+}
+
+func (m *Manager) IsPaused() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.paused
+}
+
 func (m *Manager) handleChanged() {
-	if hasImageFormat(m.clip.Formats()) {
+	if m.IsPaused() {
+		return
+	}
+
+	formats := m.clip.Formats()
+	if hasAnyMIMEType(formats, sensitiveMIMETypes) {
+		return
+	}
+
+	if hasAnyMIMEType(formats, imageMIMETypes) {
 		m.clip.ReadTextureAsync(context.Background(), func(res gio.AsyncResulter) {
 			texer, err := m.clip.ReadTextureFinish(res)
 			if err != nil || texer == nil {
@@ -105,13 +160,128 @@ func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 	if autoPaste {
 		go func() {
 			time.Sleep(m.pasteDelay)
-			// shortcut: xdotool sends Ctrl+V on X11, replace with Wayland backend in Phase 2
-			if err := exec.Command("xdotool", "key", "--clearmodifiers", "ctrl+v").Run(); err != nil {
+			shortcut := pasteShortcutForActiveWindow()
+			// shortcut: xdotool sends paste shortcut on X11, replace with Wayland backend in Phase 2
+			if err := exec.Command("xdotool", "key", "--clearmodifiers", shortcut).Run(); err != nil {
 				fmt.Fprintf(os.Stderr, "clipgo: auto-paste failed: %v\n", err)
 			}
 		}()
 	}
 	return nil
+}
+
+// MoveWindowNearCursor positions a visible window near the X11 pointer within screen bounds.
+func (m *Manager) MoveWindowNearCursor(title string, winW, winH int) {
+	mouseOut, err := exec.Command("xdotool", "getmouselocation", "--shell").Output()
+	if err != nil {
+		return
+	}
+	cx, cy, ok := parseMouseLocation(string(mouseOut))
+	if !ok {
+		return
+	}
+	geomOut, err := exec.Command("xdotool", "getdisplaygeometry").Output()
+	if err != nil {
+		return
+	}
+	sw, sh, ok := parseDisplayGeometry(string(geomOut))
+	if !ok {
+		return
+	}
+
+	x, y := clampWindowPos(cx, cy, winW, winH, sw, sh)
+	pattern := "^" + title + "$"
+	// shortcut: xdotool windowmove on X11, replace with Wayland layer-shell/compositor in Phase 2
+	_ = exec.Command("xdotool", "search", "--onlyvisible", "--name", pattern, "windowmove", strconv.Itoa(x), strconv.Itoa(y)).Run()
+}
+
+func pasteShortcutForActiveWindow() string {
+	widOut, err := exec.Command("xdotool", "getactivewindow").Output()
+	if err != nil {
+		return "ctrl+v"
+	}
+	wid := strings.TrimSpace(string(widOut))
+	if wid == "" {
+		return "ctrl+v"
+	}
+	classOut, err := exec.Command("xprop", "-id", wid, "WM_CLASS").Output()
+	if err != nil {
+		return "ctrl+v"
+	}
+	return pasteShortcutForWMClass(string(classOut))
+}
+
+func pasteShortcutForWMClass(wmClassOutput string) string {
+	_, rhs, ok := strings.Cut(wmClassOutput, "=")
+	if !ok {
+		rhs = wmClassOutput
+	}
+	for _, tok := range strings.Split(rhs, ",") {
+		name := strings.ToLower(strings.Trim(strings.TrimSpace(tok), `"`))
+		if terminalClasses[name] {
+			return "ctrl+shift+v"
+		}
+	}
+	return "ctrl+v"
+}
+
+func parseMouseLocation(out string) (x, y int, ok bool) {
+	var gotX, gotY bool
+	for _, line := range strings.Split(out, "\n") {
+		k, v, found := strings.Cut(strings.TrimSpace(line), "=")
+		if !found {
+			continue
+		}
+		switch k {
+		case "X":
+			if n, err := strconv.Atoi(v); err == nil {
+				x = n
+				gotX = true
+			}
+		case "Y":
+			if n, err := strconv.Atoi(v); err == nil {
+				y = n
+				gotY = true
+			}
+		}
+	}
+	return x, y, gotX && gotY
+}
+
+func parseDisplayGeometry(out string) (w, h int, ok bool) {
+	fields := strings.Fields(out)
+	if len(fields) < 2 {
+		return 0, 0, false
+	}
+	w, err1 := strconv.Atoi(fields[0])
+	h, err2 := strconv.Atoi(fields[1])
+	if err1 != nil || err2 != nil || w <= 0 || h <= 0 {
+		return 0, 0, false
+	}
+	return w, h, true
+}
+
+func clampWindowPos(cursorX, cursorY, winW, winH, screenW, screenH int) (int, int) {
+	const margin = 16
+	const offset = 12
+
+	x := clampAxis(cursorX+offset, winW, screenW, margin)
+	y := clampAxis(cursorY+offset, winH, screenH, margin)
+	return x, y
+}
+
+func clampAxis(pos, winSize, screenSize, margin int) int {
+	maxPos := screenSize - winSize - margin
+	if maxPos < margin {
+		return 0
+	}
+	if pos < margin {
+		return margin
+	}
+	if pos > maxPos {
+		return maxPos
+	}
+	return pos
 }
 
 func (m *Manager) suppress(hash string, d time.Duration) {
@@ -131,11 +301,11 @@ func (m *Manager) isSuppressed(hash string) bool {
 	return m.suppressHash == hash
 }
 
-func hasImageFormat(formats *gdk.ContentFormats) bool {
+func hasAnyMIMEType(formats *gdk.ContentFormats, mimes []string) bool {
 	if formats == nil {
 		return false
 	}
-	for _, mime := range imageMIMETypes {
+	for _, mime := range mimes {
 		if formats.ContainMIMEType(mime) {
 			return true
 		}

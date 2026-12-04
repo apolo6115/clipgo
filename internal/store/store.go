@@ -16,6 +16,8 @@ import (
 
 const (
 	DefaultMaxUnpinned = 50
+	MaxTextBytes       = 512 * 1024
+	MaxImageBytes      = 10 * 1024 * 1024
 	KindText           = "text"
 	KindImage          = "image"
 )
@@ -101,7 +103,7 @@ func (s *Store) load() error {
 }
 
 func (s *Store) AddText(text string) (Item, bool, error) {
-	if strings.TrimSpace(text) == "" {
+	if len(text) > MaxTextBytes || strings.TrimSpace(text) == "" {
 		return Item{}, false, nil
 	}
 	sum := sha256.Sum256([]byte(text))
@@ -121,7 +123,7 @@ func (s *Store) AddText(text string) (Item, bool, error) {
 }
 
 func (s *Store) AddImage(pngData []byte, width, height int) (Item, bool, error) {
-	if len(pngData) == 0 {
+	if len(pngData) == 0 || len(pngData) > MaxImageBytes {
 		return Item{}, false, nil
 	}
 	sum := sha256.Sum256(pngData)

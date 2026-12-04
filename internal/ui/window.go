@@ -37,18 +37,30 @@ const appCSS = `
 .clipgo-pin-active {
 	color: @accent_color;
 }
+.clipgo-pause-active {
+	color: @warning_color;
+}
+.clipgo-paused-banner {
+	background-color: alpha(@warning_bg_color, 0.22);
+	color: @warning_color;
+	border-radius: 8px;
+	padding: 6px 10px;
+	font-size: 12px;
+}
 `
 
 // Window is the floating Win+V-style clipboard popup built with GTK 4 and Libadwaita.
 type Window struct {
-	win       *adw.ApplicationWindow
-	store     *store.Store
-	clip      *clipboard.Manager
-	search    *gtk.SearchEntry
-	listBox   *gtk.ListBox
-	stack     *gtk.Stack
-	items     []store.Item
-	lastShown time.Time
+	win          *adw.ApplicationWindow
+	store        *store.Store
+	clip         *clipboard.Manager
+	search       *gtk.SearchEntry
+	pauseBtn     *gtk.ToggleButton
+	pausedBanner *gtk.Label
+	listBox      *gtk.ListBox
+	stack        *gtk.Stack
+	items        []store.Item
+	lastShown    time.Time
 }
 
 func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *Window {
@@ -64,13 +76,24 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 	search.SetHExpand(true)
 	search.SetPlaceholderText("Buscar en el portapapeles...")
 
+	pauseBtn := gtk.NewToggleButton()
+	pauseBtn.SetIconName("media-playback-pause-symbolic")
+	pauseBtn.AddCSSClass("flat")
+	pauseBtn.SetTooltipText("Pausar captura (modo privado)")
+
 	clearBtn := gtk.NewButtonFromIconName("user-trash-symbolic")
 	clearBtn.AddCSSClass("flat")
 	clearBtn.SetTooltipText("Borrar todo (conserva fijados)")
 
 	headerBox := gtk.NewBox(gtk.OrientationHorizontal, 6)
 	headerBox.Append(search)
+	headerBox.Append(pauseBtn)
 	headerBox.Append(clearBtn)
+
+	pausedBanner := gtk.NewLabel("Captura en pausa — no se guardarán nuevas copias")
+	pausedBanner.AddCSSClass("clipgo-paused-banner")
+	pausedBanner.SetXAlign(0)
+	pausedBanner.SetVisible(false)
 
 	listBox := gtk.NewListBox()
 	listBox.AddCSSClass("clipgo-list")
@@ -96,17 +119,20 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 	root := gtk.NewBox(gtk.OrientationVertical, 8)
 	root.AddCSSClass("clipgo-root")
 	root.Append(headerBox)
+	root.Append(pausedBanner)
 	root.Append(stack)
 
 	win.SetContent(root)
 
 	w := &Window{
-		win:     win,
-		store:   st,
-		clip:    clip,
-		search:  search,
-		listBox: listBox,
-		stack:   stack,
+		win:          win,
+		store:        st,
+		clip:         clip,
+		search:       search,
+		pauseBtn:     pauseBtn,
+		pausedBanner: pausedBanner,
+		listBox:      listBox,
+		stack:        stack,
 	}
 
 	w.connectEvents(clearBtn)
@@ -141,6 +167,19 @@ func (w *Window) connectEvents(clearBtn *gtk.Button) {
 			return
 		}
 		w.Refresh()
+	})
+
+	w.pauseBtn.ConnectToggled(func() {
+		active := w.pauseBtn.Active()
+		w.clip.SetPaused(active)
+		w.pausedBanner.SetVisible(active)
+		if active {
+			w.pauseBtn.AddCSSClass("clipgo-pause-active")
+			w.pauseBtn.SetTooltipText("Reanudar captura")
+		} else {
+			w.pauseBtn.RemoveCSSClass("clipgo-pause-active")
+			w.pauseBtn.SetTooltipText("Pausar captura (modo privado)")
+		}
 	})
 
 	w.listBox.ConnectRowActivated(func(row *gtk.ListBoxRow) {
@@ -208,6 +247,10 @@ func (w *Window) Toggle() {
 	w.lastShown = time.Now()
 	w.win.Present()
 	w.search.GrabFocus()
+	go func() {
+		time.Sleep(25 * time.Millisecond)
+		w.clip.MoveWindowNearCursor("ClipGo", 380, 500)
+	}()
 }
 
 func (w *Window) Refresh() {
