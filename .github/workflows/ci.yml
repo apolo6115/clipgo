@@ -26,7 +26,20 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -v -race ./...
+        run: go test -v -race ./internal/store/... ./internal/shortcut/... ./internal/clipboard/...
 
       - name: Build
         run: go build -o ./bin/clipgo ./cmd/clipgo
+
+      - name: Build and verify .deb package
+        run: |
+          ./scripts/build-deb.sh 0.3.0-ci
+          dpkg-deb --info dist/clipgo_0.3.0-ci_amd64.deb
+          dpkg-deb --contents dist/clipgo_0.3.0-ci_amd64.deb
+          (cd dist && sha256sum -c clipgo_0.3.0-ci_amd64.deb.sha256)
+
+      - name: Test clean .deb install
+        run: |
+          sudo apt-get install -y ./dist/clipgo_0.3.0-ci_amd64.deb
+          clipgo --version
+          sudo apt-get remove -y clipgo

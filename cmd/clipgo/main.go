@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/apolo6115/clipgo/internal/clipboard"
+	"github.com/apolo6115/clipgo/internal/shortcut"
 	"github.com/apolo6115/clipgo/internal/store"
 	"github.com/apolo6115/clipgo/internal/ui"
 	"github.com/diamondburned/gotk4-adwaita/pkg/adw"
@@ -24,6 +25,25 @@ func main() {
 		case "--version", "-v":
 			fmt.Printf("clipgo %s\n", version)
 			os.Exit(0)
+		case "--setup-shortcut":
+			exe, err := os.Executable()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
+				os.Exit(1)
+			}
+			if err := shortcut.SetupGNOME(exe); err != nil {
+				fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Printf("Atajo Super + V configurado para %s\n", exe)
+			os.Exit(0)
+		case "--remove-shortcut":
+			if err := shortcut.RemoveGNOME(); err != nil {
+				fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
+				os.Exit(1)
+			}
+			fmt.Println("Atajo Super + V restaurado en GNOME.")
+			os.Exit(0)
 		case "--daemon":
 			daemonMode = true
 		}
@@ -32,6 +52,7 @@ func main() {
 	app := adw.NewApplication(appID, gio.ApplicationFlagsNone)
 
 	var win *ui.Window
+	var clipMgr *clipboard.Manager
 	var firstActivate = true
 
 	app.ConnectStartup(func() {
@@ -57,7 +78,7 @@ func main() {
 			return
 		}
 
-		clipMgr := clipboard.New(display.Clipboard(), st, func() {
+		clipMgr = clipboard.New(display.Clipboard(), st, func() {
 			glib.IdleAdd(func() {
 				if win != nil && win.IsVisible() {
 					win.Refresh()
@@ -66,6 +87,12 @@ func main() {
 		})
 
 		win = ui.NewWindow(&app.Application, st, clipMgr)
+	})
+
+	app.ConnectShutdown(func() {
+		if clipMgr != nil {
+			clipMgr.Close()
+		}
 	})
 
 	app.ConnectActivate(func() {

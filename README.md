@@ -1,44 +1,65 @@
 # ClipGo
 
 [![CI](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml/badge.svg)](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Gestor de portapapeles nativo para **Linux (Zorin OS / GNOME)** escrito en **Go** con **GTK 4 + Libadwaita**, inspirado en el historial `Win + V` de Windows.
+[Leer en español](README.es.md)
 
-## Características (v0.2 — X11)
+A native **GTK 4 + Libadwaita** clipboard manager for Linux written in **Go**, inspired by Windows `Win + V`. Tested on **Zorin OS 18.1** and **Ubuntu 24.04** (GNOME 46).
 
-- **Interfaz nativa GTK 4 / Libadwaita**: sigue automáticamente el tema claro/oscuro y acento de Zorin OS.
-- **Atajo global `Super + V`**: abre la ventana cerca del cursor (dentro de los bordes de pantalla) y la oculta al instante.
-- **Texto e imágenes (PNG)**: captura copias en segundo plano (`--daemon`) con deduplicación SHA-256 y límites de tamaño (`512 KB` texto / `10 MB` imagen).
-- **Pegado inteligente en terminales**: detecta la ventana activa vía `xprop` y usa `Ctrl+Shift+V` en terminales Linux o `Ctrl+V` en aplicaciones normales.
-- **Privacidad**: botón de **Pausa (modo privado)** e ignorado automático de copias marcadas por gestores de contraseñas (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).
-- **Fijar (Pin)**: conserva elementos importantes arriba del todo incluso al limpiar el historial.
-- **Búsqueda instantánea y navegación por teclado**:
-  - Escribir para filtrar al instante
-  - `↑` / `↓` para moverse por la lista
-  - `Enter` o clic para copiar y pegar automáticamente (`xdotool` en X11)
-  - `Supr` para eliminar el elemento seleccionado
-  - `Esc` o clic fuera para ocultar la ventana
+## Features
 
-## Instalación rápida (`.deb` en Zorin OS / Ubuntu 24.04)
+- **Native GNOME look & feel**: Built with GTK 4 and Libadwaita, automatically following your system light/dark theme and accent color.
+- **Global `Super + V` shortcut**: Single-instance background daemon (`--daemon`) opens and toggles the popup window instantly.
+- **Text & PNG images**: Captures text and images with SHA-256 deduplication and size limits (`512 KB` text / `10 MB` PNG).
+- **Pin & Search**: Keep important clips pinned at the top, search as you type, delete individual items, or clear all unpinned entries.
+- **Privacy controls**:
+  - **Pause (Private Mode)** toggle in the popup header.
+  - Automatic filtering for password-manager MIME hints (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).
+- **Keyboard navigation**:
+  - Type to filter immediately
+  - `↑` / `↓` to navigate rows
+  - `Enter` or click to select
+  - `Delete` to remove the selected item
+  - `Esc` or focus loss to hide
 
-Descarga el paquete `clipgo_0.2.0_amd64.deb` desde [Releases](https://github.com/apolo6115/clipgo/releases) e instálalo con:
+## X11 vs Wayland Support
+
+| Capability | X11 | Wayland (`wl-clipboard`) |
+|---|---|---|
+| Background capture (text & PNG) | Yes (`GdkClipboard`) | Yes (`wl-paste --watch`) |
+| Copy back to clipboard on select | Yes | Yes (`wl-copy`) |
+| Auto-paste (`Ctrl+V` / `Ctrl+Shift+V` in terminals) | Yes (`xdotool` + `xprop`) | Manual `Ctrl+V` (no synthetic input) |
+| Open near pointer | Yes (`xdotool`) | Compositor placement |
+
+> **Wayland note:** Install `wl-clipboard` (`sudo apt install wl-clipboard`) for background capture on Wayland. If missing, ClipGo displays an in-app notice.
+
+## Quick Install (`.deb` on Zorin OS / Ubuntu 24.04+)
+
+Download `clipgo_0.3.0_amd64.deb` from [Releases](https://github.com/apolo6115/clipgo/releases) and run:
 
 ```bash
-sudo apt install ./clipgo_0.2.0_amd64.deb
+sudo apt install ./clipgo_0.3.0_amd64.deb
 ```
 
-Luego asigna el atajo **`Super + V`** en GNOME (libera `<Super>v` de la bandeja de notificaciones conservando `<Super>m`) e inicia ClipGo en segundo plano:
+For Wayland sessions, also ensure `wl-clipboard` is installed:
 
 ```bash
-gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']"
-# También puedes asignarlo en Configuración → Teclado → Atajos personalizados:
-# Nombre: ClipGo | Comando: /usr/bin/clipgo | Atajo: Super+V
+sudo apt install wl-clipboard
+```
+
+Then configure **`Super + V`** in GNOME in one command and start the daemon:
+
+```bash
+clipgo --setup-shortcut
 clipgo --daemon &
 ```
 
-## Compilar e instalar desde el código fuente
+*(To restore GNOME's default `Super + V` notification shortcut later, run `clipgo --remove-shortcut`).*
 
-Requiere **Go 1.27+** (`go.mod`) y los encabezados de desarrollo:
+## Build & Install from Source
+
+Requires **Go 1.27+** (`go.mod`) and GTK 4 / Libadwaita development headers:
 
 ```bash
 sudo apt-get update
@@ -46,29 +67,18 @@ sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libgirepository
 ./scripts/install.sh
 ```
 
-El instalador:
-1. Compila el binario en `~/.local/bin/clipgo`.
-2. Configura el inicio automático en `~/.config/autostart/clipgo.desktop` (`--daemon`).
-3. Libera `<Super>v` de la bandeja de notificaciones de GNOME (manteniendo `<Super>m`) y lo asigna como atajo personalizado para abrir ClipGo.
-4. Inicia el servicio en segundo plano.
-
-Para desinstalar y restaurar el atajo original de GNOME:
+To uninstall a source build and restore GNOME's `Super + V`:
 
 ```bash
 ./scripts/uninstall.sh
 ```
 
-## Almacenamiento y privacidad
+## Storage & Privacy
 
-El historial se guarda localmente en `~/.local/share/clipgo/` (`history.json` e `images/*.png`) con permisos restringidos (`0700` para carpetas y `0600` para archivos). Los elementos **no se cifran** en esta versión; evita copiar contraseñas sensibles si compartes tu sesión de usuario.
+Clipboard history is saved locally under `~/.local/share/clipgo/` (`history.json` and `images/*.png`) with `0700` directory permissions and `0600` file permissions. See [SECURITY.md](SECURITY.md) for the full threat model and vulnerability reporting.
 
-## Hoja de ruta
+## Contributing & License
 
-- **Fase 1 (actual)**: Zorin OS / GNOME sobre **X11** (`gtk4` + `libadwaita` + `xdotool`).
-- **Fase 2**: Soporte para **Wayland** aislado en `internal/clipboard`.
-
-## Contribuir y licencia
-
-Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para guías de desarrollo y pruebas.
-
-Distribuido bajo licencia **GPL-3.0**. Consulta el archivo [LICENSE](LICENSE).
+- Contributions: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- License: **GPL-3.0** — see [LICENSE](LICENSE).

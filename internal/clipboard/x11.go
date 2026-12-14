@@ -1,6 +1,7 @@
 package clipboard
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,13 @@ import (
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gio/v2"
 	"github.com/diamondburned/gotk4/pkg/glib/v2"
+)
+
+type Session string
+
+const (
+	SessionX11     Session = "x11"
+	SessionWayland Session = "wayland"
 )
 
 var imageMIMETypes = []string{
@@ -56,12 +64,16 @@ var terminalClasses = map[string]bool{
 	"mate-terminal":         true,
 }
 
-// Manager bridges GdkClipboard (X11) with the local history store and xdotool auto-paste.
+// Manager bridges GdkClipboard / Wayland wl-clipboard with the local history store.
 type Manager struct {
-	clip       *gdk.Clipboard
-	store      *store.Store
-	onChange   func()
-	pasteDelay time.Duration
+	clip          *gdk.Clipboard
+	store         *store.Store
+	onChange      func()
+	pasteDelay    time.Duration
+	session       Session
+	waylandReady  bool
+	sessionNotice string
+	cancel        context.CancelFunc
 
 	mu            sync.Mutex
 	paused        bool
@@ -70,14 +82,38 @@ type Manager struct {
 }
 
 func New(clip *gdk.Clipboard, st *store.Store, onChange func()) *Manager {
+	session := detectSession(os.Getenv("XDG_SESSION_TYPE"), os.Getenv("WAYLAND_DISPLAY"))
 	m := &Manager{
 		clip:       clip,
 		store:      st,
 		onChange:   onChange,
 		pasteDelay: 80 * time.Millisecond,
+		session:    session,
 	}
+
+	if session == SessionWayland {
+		if waylandToolsAvailable() {
+			m.waylandReady = true
+			ctx, cancel := context.WithCancel(context.Background())
+			m.cancel = cancel
+			go m.startWaylandWatcher(ctx)
+			return m
+		}
+		m.sessionNotice = "Sesión Wayland: instala wl-clipboard para captura en segundo plano"
+	}
+
 	clip.ConnectChanged(m.handleChanged)
 	return m
+}
+
+func (m *Manager) SessionNotice() string {
+	return m.sessionNotice
+}
+
+func (m *Manager) Close() {
+	if m.cancel != nil {
+		m.cancel()
+	}
 }
 
 func (m *Manager) SetPaused(paused bool) {
@@ -141,6 +177,11 @@ func (m *Manager) handleChanged() {
 func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 	m.suppress(item.Hash, 700*time.Millisecond)
 
+	if m.session == SessionWayland && m.waylandReady {
+		// shortcut: Wayland copies to clipboard without synthetic Ctrl+V
+		return m.copyWayland(item)
+	}
+
 	switch item.Kind {
 	case store.KindText:
 		m.clip.SetText(item.Text)
@@ -157,7 +198,7 @@ func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 		return fmt.Errorf("unsupported item kind %q", item.Kind)
 	}
 
-	if autoPaste {
+	if autoPaste && m.session == SessionX11 {
 		go func() {
 			time.Sleep(m.pasteDelay)
 			shortcut := pasteShortcutForActiveWindow()
@@ -170,8 +211,30 @@ func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 	return nil
 }
 
+func (m *Manager) copyWayland(item store.Item) error {
+	switch item.Kind {
+	case store.KindText:
+		cmd := exec.Command("wl-copy")
+		cmd.Stdin = strings.NewReader(item.Text)
+		return cmd.Run()
+	case store.KindImage:
+		data, err := m.store.ImageBytes(item)
+		if err != nil {
+			return err
+		}
+		cmd := exec.Command("wl-copy", "--type", "image/png")
+		cmd.Stdin = bytes.NewReader(data)
+		return cmd.Run()
+	default:
+		return fmt.Errorf("unsupported item kind %q", item.Kind)
+	}
+}
+
 // MoveWindowNearCursor positions a visible window near the X11 pointer within screen bounds.
 func (m *Manager) MoveWindowNearCursor(title string, winW, winH int) {
+	if m.session != SessionX11 {
+		return
+	}
 	mouseOut, err := exec.Command("xdotool", "getmouselocation", "--shell").Output()
 	if err != nil {
 		return

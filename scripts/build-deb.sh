@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 022
 
-VERSION="${1:-0.2.0}"
+VERSION="${1:-0.3.0}"
 ARCH="amd64"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
@@ -34,10 +34,12 @@ Priority: optional
 Architecture: ${ARCH}
 Maintainer: Leonel Bracamonte <73376755+apolo6115@users.noreply.github.com>
 Depends: libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), xdotool, x11-utils
+Recommends: wl-clipboard
 Homepage: https://github.com/apolo6115/clipgo
-Description: Native GTK 4 / Libadwaita clipboard manager for Linux (X11)
+Description: Native GTK 4 / Libadwaita clipboard manager for Linux (X11 & Wayland)
  Clipboard history popup inspired by Windows Win+V, built with Go,
- GTK 4, and Libadwaita for Zorin OS and Ubuntu 24.04+ desktop sessions.
+ GTK 4, and Libadwaita for Zorin OS and Ubuntu 24.04+ desktop sessions
+ on both X11 and Wayland (via wl-clipboard).
 EOF
 
 cat > "$STAGE_DIR/etc/xdg/autostart/clipgo.desktop" <<'EOF'

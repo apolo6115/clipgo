@@ -120,6 +120,13 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 	root.AddCSSClass("clipgo-root")
 	root.Append(headerBox)
 	root.Append(pausedBanner)
+	if notice := clip.SessionNotice(); notice != "" {
+		noticeBanner := gtk.NewLabel(notice)
+		noticeBanner.AddCSSClass("clipgo-paused-banner")
+		noticeBanner.SetXAlign(0)
+		noticeBanner.SetWrap(true)
+		root.Append(noticeBanner)
+	}
 	root.Append(stack)
 
 	win.SetContent(root)
