@@ -11,6 +11,11 @@
 
 A native **GTK 4 + Libadwaita** clipboard manager for Linux written in **Go**, inspired by Windows `Win + V`. Tested on **Zorin OS 18.1** and **Ubuntu 24.04** (GNOME 46).
 
+<p>
+  <img src="assets/screenshots/popup.png" width="320" alt="ClipGo popup window on Zorin OS 18.1">&nbsp;
+  <img src="assets/screenshots/preferences.png" width="320" alt="ClipGo Preferences dialog">
+</p>
+
 ## Features
 
 - **Native GNOME look & feel**: Built with GTK 4 and Libadwaita, automatically following your system light/dark theme and accent color.

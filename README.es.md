@@ -11,6 +11,11 @@
 
 Gestor de portapapeles nativo para Linux escrito en **Go** con **GTK 4 + Libadwaita**, inspirado en `Win + V` de Windows. Probado en **Zorin OS 18.1** y **Ubuntu 24.04** (GNOME 46).
 
+<p>
+  <img src="assets/screenshots/popup.png" width="320" alt="Ventana flotante de ClipGo en Zorin OS 18.1">&nbsp;
+  <img src="assets/screenshots/preferences.png" width="320" alt="Diálogo de Preferencias de ClipGo">
+</p>
+
 ## Características
 
 - **Interfaz nativa GTK 4 / Libadwaita**: sigue automáticamente el tema claro/oscuro y acento de tu escritorio.
