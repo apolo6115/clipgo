@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/apolo6115/clipgo/internal/config"
 	"github.com/apolo6115/clipgo/internal/store"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
 	"github.com/diamondburned/gotk4/pkg/gio/v2"
@@ -75,20 +76,28 @@ type Manager struct {
 	sessionNotice string
 	cancel        context.CancelFunc
 
-	mu            sync.Mutex
-	paused        bool
-	suppressHash  string
-	suppressUntil time.Time
+	mu                     sync.Mutex
+	paused                 bool
+	saveImages             bool
+	autoPaste              bool
+	openNearCursor         bool
+	ignorePasswordManagers bool
+	suppressHash           string
+	suppressUntil          time.Time
 }
 
 func New(clip *gdk.Clipboard, st *store.Store, onChange func()) *Manager {
 	session := detectSession(os.Getenv("XDG_SESSION_TYPE"), os.Getenv("WAYLAND_DISPLAY"))
 	m := &Manager{
-		clip:       clip,
-		store:      st,
-		onChange:   onChange,
-		pasteDelay: 80 * time.Millisecond,
-		session:    session,
+		clip:                   clip,
+		store:                  st,
+		onChange:               onChange,
+		pasteDelay:             80 * time.Millisecond,
+		session:                session,
+		saveImages:             true,
+		autoPaste:              true,
+		openNearCursor:         true,
+		ignorePasswordManagers: true,
 	}
 
 	if session == SessionWayland {
@@ -128,17 +137,36 @@ func (m *Manager) IsPaused() bool {
 	return m.paused
 }
 
+func (m *Manager) ApplyConfig(cfg config.Config) {
+	m.mu.Lock()
+	m.saveImages = cfg.SaveImages
+	m.autoPaste = cfg.AutoPaste
+	m.openNearCursor = cfg.OpenNearCursor
+	m.ignorePasswordManagers = cfg.IgnorePasswordManagers
+	m.mu.Unlock()
+}
+
+func (m *Manager) snapshotSettings() (saveImages, autoPaste, openNearCursor, ignorePasswordManagers bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.saveImages, m.autoPaste, m.openNearCursor, m.ignorePasswordManagers
+}
+
 func (m *Manager) handleChanged() {
 	if m.IsPaused() {
 		return
 	}
+	saveImages, _, _, ignorePW := m.snapshotSettings()
 
 	formats := m.clip.Formats()
-	if hasAnyMIMEType(formats, sensitiveMIMETypes) {
+	if ignorePW && hasAnyMIMEType(formats, sensitiveMIMETypes) {
 		return
 	}
 
 	if hasAnyMIMEType(formats, imageMIMETypes) {
+		if !saveImages {
+			return
+		}
 		m.clip.ReadTextureAsync(context.Background(), func(res gio.AsyncResulter) {
 			texer, err := m.clip.ReadTextureFinish(res)
 			if err != nil || texer == nil {
@@ -198,7 +226,8 @@ func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 		return fmt.Errorf("unsupported item kind %q", item.Kind)
 	}
 
-	if autoPaste && m.session == SessionX11 {
+	_, cfgAutoPaste, _, _ := m.snapshotSettings()
+	if autoPaste && cfgAutoPaste && m.session == SessionX11 {
 		go func() {
 			time.Sleep(m.pasteDelay)
 			shortcut := pasteShortcutForActiveWindow()
@@ -232,7 +261,8 @@ func (m *Manager) copyWayland(item store.Item) error {
 
 // MoveWindowNearCursor positions a visible window near the X11 pointer within screen bounds.
 func (m *Manager) MoveWindowNearCursor(title string, winW, winH int) {
-	if m.session != SessionX11 {
+	_, _, nearCursor, _ := m.snapshotSettings()
+	if m.session != SessionX11 || !nearCursor {
 		return
 	}
 	mouseOut, err := exec.Command("xdotool", "getmouselocation", "--shell").Output()

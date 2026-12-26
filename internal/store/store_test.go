@@ -272,3 +272,70 @@ func TestSizeLimits(t *testing.T) {
 		t.Fatalf("expected no image files written, entries=%d err=%v", len(entries), err)
 	}
 }
+
+func TestUpdateLimitsTrimsAndCleansImages(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir, 50)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	pinned, _, _ := s.AddText("keep-pinned")
+	_, _ = s.TogglePin(pinned.ID)
+	time.Sleep(2 * time.Millisecond)
+	oldImg, _, _ := s.AddImage([]byte("old-png"), 10, 10)
+	time.Sleep(2 * time.Millisecond)
+	_, _, _ = s.AddText("newer-1")
+	time.Sleep(2 * time.Millisecond)
+	_, _, _ = s.AddText("newer-2")
+
+	if err := s.UpdateLimits(1, 1024, 1024, 0); err != nil {
+		t.Fatalf("UpdateLimits: %v", err)
+	}
+	got := s.List("")
+	if len(got) != 2 || got[0].ID != pinned.ID || got[1].Text != "newer-2" {
+		t.Fatalf("unexpected items after trim: %+v", got)
+	}
+	oldPath, _ := s.ImageFilePath(oldImg)
+	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+		t.Fatalf("expected trimmed image removed, err=%v", err)
+	}
+}
+
+func TestExpireDaysRemovesOldUnpinnedPreservesPinned(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir, 50)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	oldPinned, _, _ := s.AddText("old-pinned")
+	_, _ = s.TogglePin(oldPinned.ID)
+	oldImg, _, _ := s.AddImage([]byte("expired-png"), 20, 20)
+	fresh, _, _ := s.AddText("fresh")
+
+	oldTime := time.Now().UTC().Add(-10 * 24 * time.Hour)
+	s.mu.Lock()
+	for i := range s.items {
+		if s.items[i].ID == oldPinned.ID || s.items[i].ID == oldImg.ID {
+			s.items[i].CreatedAt = oldTime
+		}
+	}
+	s.mu.Unlock()
+
+	if err := s.UpdateLimits(50, MaxTextBytes, MaxImageBytes, 7); err != nil {
+		t.Fatalf("UpdateLimits: %v", err)
+	}
+	if _, err := s.PruneExpired(); err != nil {
+		t.Fatalf("PruneExpired: %v", err)
+	}
+
+	got := s.List("")
+	if len(got) != 2 || got[0].ID != oldPinned.ID || got[1].ID != fresh.ID {
+		t.Fatalf("unexpected items after expiration: %+v", got)
+	}
+	oldPath, _ := s.ImageFilePath(oldImg)
+	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+		t.Fatalf("expected expired image removed, err=%v", err)
+	}
+}

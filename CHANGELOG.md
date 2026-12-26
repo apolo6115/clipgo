@@ -2,6 +2,13 @@
 
 All notable changes to **ClipGo** are documented in this file.
 
+## [0.4.0] - 2026-12-25
+
+### Added
+- Native Libadwaita Preferences dialog (gear icon in popup header) backed by `~/.config/clipgo/config.json` (`0600`, atomic save).
+- Customizable history limits: max unpinned items (`10–500`), save images toggle, max text size (`64–2048 KB`), max image size (`1–25 MB`), and auto-expiration (`Never`, `1 day`, `7 days`, `30 days` for unpinned items).
+- Behavior & privacy toggles: X11 auto-paste, X11 open near cursor, and password-manager MIME hint filtering.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

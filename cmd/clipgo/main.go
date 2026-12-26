@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/apolo6115/clipgo/internal/clipboard"
+	"github.com/apolo6115/clipgo/internal/config"
 	"github.com/apolo6115/clipgo/internal/shortcut"
 	"github.com/apolo6115/clipgo/internal/store"
 	"github.com/apolo6115/clipgo/internal/ui"
@@ -58,17 +59,30 @@ func main() {
 	app.ConnectStartup(func() {
 		app.Hold()
 
+		cfgPath, err := config.DefaultPath()
+		cfg := config.Default()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "clipgo: config path: %v\n", err)
+		} else if loaded, err := config.Load(cfgPath); err != nil {
+			fmt.Fprintf(os.Stderr, "clipgo: load config: %v (using defaults)\n", err)
+		} else {
+			cfg = loaded
+		}
+
 		dir, err := store.DefaultDir()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
 			app.Quit()
 			return
 		}
-		st, err := store.Open(dir, store.DefaultMaxUnpinned)
+		st, err := store.Open(dir, cfg.MaxUnpinned)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "clipgo: open store: %v\n", err)
 			app.Quit()
 			return
+		}
+		if err := st.UpdateLimits(cfg.MaxUnpinned, cfg.MaxTextKB*1024, cfg.MaxImageMB*1024*1024, cfg.ExpireDays); err != nil {
+			fmt.Fprintf(os.Stderr, "clipgo: apply limits: %v\n", err)
 		}
 
 		display := gdk.DisplayGetDefault()
@@ -85,8 +99,9 @@ func main() {
 				}
 			})
 		})
+		clipMgr.ApplyConfig(cfg)
 
-		win = ui.NewWindow(&app.Application, st, clipMgr)
+		win = ui.NewWindow(&app.Application, st, clipMgr, cfg, cfgPath)
 	})
 
 	app.ConnectShutdown(func() {

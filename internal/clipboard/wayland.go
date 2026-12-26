@@ -52,17 +52,21 @@ func (m *Manager) captureWayland() {
 	if m.IsPaused() {
 		return
 	}
+	saveImages, _, _, ignorePW := m.snapshotSettings()
 
 	typesOut, err := exec.Command("wl-paste", "--list-types").Output()
 	if err != nil {
 		return
 	}
 	mimes := parseMIMELines(string(typesOut))
-	if hasAnyMIMEList(mimes, sensitiveMIMETypes) {
+	if ignorePW && hasAnyMIMEList(mimes, sensitiveMIMETypes) {
 		return
 	}
 
 	if hasAnyMIMEList(mimes, imageMIMETypes) {
+		if !saveImages {
+			return
+		}
 		data, err := exec.Command("wl-paste", "--type", "image/png").Output()
 		if err != nil || len(data) == 0 || m.isSuppressed(sha256Hex(data)) {
 			return

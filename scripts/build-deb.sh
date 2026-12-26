@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 022
 
-VERSION="${1:-0.3.0}"
+VERSION="${1:-0.4.0}"
 ARCH="amd64"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"

@@ -13,6 +13,7 @@ A native **GTK 4 + Libadwaita** clipboard manager for Linux written in **Go**, i
 - **Global `Super + V` shortcut**: Single-instance background daemon (`--daemon`) opens and toggles the popup window instantly.
 - **Text & PNG images**: Captures text and images with SHA-256 deduplication and size limits (`512 KB` text / `10 MB` PNG).
 - **Pin & Search**: Keep important clips pinned at the top, search as you type, delete individual items, or clear all unpinned entries.
+- **Native Preferences (`~/.config/clipgo/config.json`)**: Gear icon opens a Libadwaita dialog to customize max unpinned items (`10–500`), text/image size limits, toggle image capture, auto-expiration (`Never` / `1` / `7` / `30` days), X11 auto-paste, near-cursor placement, and password-manager filtering.
 - **Privacy controls**:
   - **Pause (Private Mode)** toggle in the popup header.
   - Automatic filtering for password-manager MIME hints (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).

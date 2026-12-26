@@ -13,6 +13,7 @@ Gestor de portapapeles nativo para Linux escrito en **Go** con **GTK 4 + Libadwa
 - **Atajo global `Super + V`**: servicio de instancia única (`--daemon`) que abre y oculta la ventana al instante.
 - **Texto e imágenes (PNG)**: captura en segundo plano con deduplicación SHA-256 y límites de tamaño (`512 KB` texto / `10 MB` imagen).
 - **Fijar y buscar**: conserva elementos fijados arriba del todo, filtra al escribir, elimina ítems individuales o borra todos los no fijados.
+- **Preferencias nativas (`~/.config/clipgo/config.json`)**: botón de engranaje con diálogo Libadwaita para ajustar máximo de elementos (`10–500`), límites de texto/imagen, guardar imágenes, auto-expiración (`Nunca` / `1` / `7` / `30` días), pegado automático en X11, apertura cerca del cursor y filtro de gestores de contraseñas.
 - **Privacidad**:
   - Botón de **Pausa (modo privado)** en la barra superior.
   - Filtrado automático de copias marcadas por gestores de contraseñas (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/apolo6115/clipgo/internal/clipboard"
+	"github.com/apolo6115/clipgo/internal/config"
 	"github.com/apolo6115/clipgo/internal/store"
 	"github.com/diamondburned/gotk4-adwaita/pkg/adw"
 	"github.com/diamondburned/gotk4/pkg/gdk/v4"
@@ -54,6 +55,9 @@ type Window struct {
 	win          *adw.ApplicationWindow
 	store        *store.Store
 	clip         *clipboard.Manager
+	cfg          config.Config
+	cfgPath      string
+	prefsOpen    bool
 	search       *gtk.SearchEntry
 	pauseBtn     *gtk.ToggleButton
 	pausedBanner *gtk.Label
@@ -63,7 +67,7 @@ type Window struct {
 	lastShown    time.Time
 }
 
-func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *Window {
+func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager, cfg config.Config, cfgPath string) *Window {
 	installCSS()
 
 	win := adw.NewApplicationWindow(app)
@@ -85,10 +89,15 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 	clearBtn.AddCSSClass("flat")
 	clearBtn.SetTooltipText("Borrar todo (conserva fijados)")
 
+	prefsBtn := gtk.NewButtonFromIconName("emblem-system-symbolic")
+	prefsBtn.AddCSSClass("flat")
+	prefsBtn.SetTooltipText("Preferencias")
+
 	headerBox := gtk.NewBox(gtk.OrientationHorizontal, 6)
 	headerBox.Append(search)
 	headerBox.Append(pauseBtn)
 	headerBox.Append(clearBtn)
+	headerBox.Append(prefsBtn)
 
 	pausedBanner := gtk.NewLabel("Captura en pausa — no se guardarán nuevas copias")
 	pausedBanner.AddCSSClass("clipgo-paused-banner")
@@ -135,6 +144,8 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 		win:          win,
 		store:        st,
 		clip:         clip,
+		cfg:          cfg,
+		cfgPath:      cfgPath,
 		search:       search,
 		pauseBtn:     pauseBtn,
 		pausedBanner: pausedBanner,
@@ -142,7 +153,7 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager) *
 		stack:        stack,
 	}
 
-	w.connectEvents(clearBtn)
+	w.connectEvents(clearBtn, prefsBtn)
 	w.Refresh()
 	return w
 }
@@ -157,15 +168,22 @@ func installCSS() {
 	gtk.StyleContextAddProviderForDisplay(display, provider, gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 }
 
-func (w *Window) connectEvents(clearBtn *gtk.Button) {
+func (w *Window) connectEvents(clearBtn, prefsBtn *gtk.Button) {
 	w.search.ConnectSearchChanged(func() {
 		w.Refresh()
 	})
 	w.search.ConnectStopSearch(func() {
+		if w.prefsOpen {
+			return
+		}
 		w.win.Hide()
 	})
 	w.search.ConnectActivate(func() {
 		w.activateSelectedOrFirst()
+	})
+
+	prefsBtn.ConnectClicked(func() {
+		w.openPreferences()
 	})
 
 	clearBtn.ConnectClicked(func() {
@@ -200,6 +218,9 @@ func (w *Window) connectEvents(clearBtn *gtk.Button) {
 	keyCtrl.ConnectKeyPressed(func(keyval, _ uint, _ gdk.ModifierType) bool {
 		switch keyval {
 		case gdk.KEY_Escape:
+			if w.prefsOpen {
+				return false
+			}
 			w.win.Hide()
 			return true
 		case gdk.KEY_Down:
@@ -234,7 +255,7 @@ func (w *Window) connectEvents(clearBtn *gtk.Button) {
 	w.win.AddController(keyCtrl)
 
 	w.win.NotifyProperty("is-active", func() {
-		if !w.win.IsActive() && w.win.IsVisible() && time.Since(w.lastShown) > 250*time.Millisecond {
+		if !w.prefsOpen && !w.win.IsActive() && w.win.IsVisible() && time.Since(w.lastShown) > 250*time.Millisecond {
 			w.win.Hide()
 		}
 	})
@@ -249,6 +270,7 @@ func (w *Window) Toggle() {
 		w.win.Hide()
 		return
 	}
+	_, _ = w.store.PruneExpired()
 	w.search.SetText("")
 	w.Refresh()
 	w.lastShown = time.Now()

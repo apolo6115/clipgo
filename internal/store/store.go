@@ -38,10 +38,13 @@ type Item struct {
 
 // Store persists clipboard history and PNG assets in a private user directory.
 type Store struct {
-	mu          sync.RWMutex
-	dir         string
-	maxUnpinned int
-	items       []Item
+	mu            sync.RWMutex
+	dir           string
+	maxUnpinned   int
+	maxTextBytes  int
+	maxImageBytes int
+	expireDays    int
+	items         []Item
 }
 
 func DefaultDir() (string, error) {
@@ -65,8 +68,10 @@ func Open(dir string, maxUnpinned int) (*Store, error) {
 	}
 
 	s := &Store{
-		dir:         dir,
-		maxUnpinned: maxUnpinned,
+		dir:           dir,
+		maxUnpinned:   maxUnpinned,
+		maxTextBytes:  MaxTextBytes,
+		maxImageBytes: MaxImageBytes,
 	}
 	if err := s.load(); err != nil {
 		return nil, err
@@ -102,15 +107,67 @@ func (s *Store) load() error {
 	return nil
 }
 
-func (s *Store) AddText(text string) (Item, bool, error) {
-	if len(text) > MaxTextBytes || strings.TrimSpace(text) == "" {
-		return Item{}, false, nil
+func (s *Store) UpdateLimits(maxUnpinned, maxTextBytes, maxImageBytes, expireDays int) error {
+	if maxUnpinned <= 0 {
+		maxUnpinned = DefaultMaxUnpinned
 	}
-	sum := sha256.Sum256([]byte(text))
-	hash := hex.EncodeToString(sum[:])
+	if maxTextBytes <= 0 {
+		maxTextBytes = MaxTextBytes
+	}
+	if maxImageBytes <= 0 {
+		maxImageBytes = MaxImageBytes
+	}
+	if expireDays < 0 {
+		expireDays = 0
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	s.maxUnpinned = maxUnpinned
+	s.maxTextBytes = maxTextBytes
+	s.maxImageBytes = maxImageBytes
+	s.expireDays = expireDays
+
+	evicted := append(s.purgeExpiredLocked(time.Now().UTC()), s.trimUnpinnedLocked()...)
+	if len(evicted) == 0 {
+		return nil
+	}
+	if err := s.saveLocked(); err != nil {
+		return err
+	}
+	s.removeOrphanImagesLocked(evicted)
+	return nil
+}
+
+func (s *Store) PruneExpired() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	evicted := s.purgeExpiredLocked(time.Now().UTC())
+	if len(evicted) == 0 {
+		return false, nil
+	}
+	if err := s.saveLocked(); err != nil {
+		return false, err
+	}
+	s.removeOrphanImagesLocked(evicted)
+	return true, nil
+}
+
+func (s *Store) AddText(text string) (Item, bool, error) {
+	if strings.TrimSpace(text) == "" {
+		return Item{}, false, nil
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(text) > s.maxTextBytes {
+		return Item{}, false, nil
+	}
+
+	sum := sha256.Sum256([]byte(text))
+	hash := hex.EncodeToString(sum[:])
 
 	item := Item{
 		ID:        string(KindText) + "-" + hash[:16],
@@ -123,15 +180,19 @@ func (s *Store) AddText(text string) (Item, bool, error) {
 }
 
 func (s *Store) AddImage(pngData []byte, width, height int) (Item, bool, error) {
-	if len(pngData) == 0 || len(pngData) > MaxImageBytes {
+	if len(pngData) == 0 {
 		return Item{}, false, nil
 	}
-	sum := sha256.Sum256(pngData)
-	hash := hex.EncodeToString(sum[:])
-	relName := hash + ".png"
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(pngData) > s.maxImageBytes {
+		return Item{}, false, nil
+	}
+
+	sum := sha256.Sum256(pngData)
+	hash := hex.EncodeToString(sum[:])
+	relName := hash + ".png"
 
 	imgPath := filepath.Join(s.imagesDir(), relName)
 	if _, err := os.Stat(imgPath); errors.Is(err, os.ErrNotExist) {
@@ -166,12 +227,31 @@ func (s *Store) upsertLocked(incoming Item) (Item, bool, error) {
 	}
 
 	s.items = append([]Item{incoming}, s.items...)
-	evicted := s.trimUnpinnedLocked()
+	evicted := append(s.purgeExpiredLocked(time.Now().UTC()), s.trimUnpinnedLocked()...)
 	if err := s.saveLocked(); err != nil {
 		return Item{}, false, err
 	}
 	s.removeOrphanImagesLocked(evicted)
 	return incoming, true, nil
+}
+
+func (s *Store) purgeExpiredLocked(now time.Time) []Item {
+	if s.expireDays <= 0 {
+		return nil
+	}
+	cutoff := now.Add(-time.Duration(s.expireDays) * 24 * time.Hour)
+	var kept, evicted []Item
+	for _, it := range s.items {
+		if !it.Pinned && it.CreatedAt.Before(cutoff) {
+			evicted = append(evicted, it)
+			continue
+		}
+		kept = append(kept, it)
+	}
+	if len(evicted) > 0 {
+		s.items = kept
+	}
+	return evicted
 }
 
 func (s *Store) trimUnpinnedLocked() []Item {
