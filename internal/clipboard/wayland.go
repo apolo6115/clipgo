@@ -5,9 +5,16 @@ import (
 	"bytes"
 	"context"
 	"image/png"
+	"io"
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
+)
+
+const (
+	wlPasteTimeout   = 2 * time.Second
+	maxMIMETypeBytes = 64 * 1024
 )
 
 func detectSession(sessionType, waylandDisplay string) Session {
@@ -53,9 +60,10 @@ func (m *Manager) captureWayland() {
 		return
 	}
 	saveImages, _, _, ignorePW := m.snapshotSettings()
+	maxTextBytes, maxImageBytes := m.snapshotLimits()
 
-	typesOut, err := exec.Command("wl-paste", "--list-types").Output()
-	if err != nil {
+	typesOut, overLimit, err := runCommandLimited(wlPasteTimeout, maxMIMETypeBytes, "wl-paste", "--list-types")
+	if err != nil || overLimit {
 		return
 	}
 	mimes := parseMIMELines(string(typesOut))
@@ -67,8 +75,8 @@ func (m *Manager) captureWayland() {
 		if !saveImages {
 			return
 		}
-		data, err := exec.Command("wl-paste", "--type", "image/png").Output()
-		if err != nil || len(data) == 0 || m.isSuppressed(sha256Hex(data)) {
+		data, overLimit, err := runCommandLimited(wlPasteTimeout, int64(maxImageBytes), "wl-paste", "--type", "image/png")
+		if err != nil || overLimit || len(data) == 0 || m.isSuppressed(sha256Hex(data)) {
 			return
 		}
 		w, h := decodePNGSize(data)
@@ -78,13 +86,53 @@ func (m *Manager) captureWayland() {
 		return
 	}
 
-	data, err := exec.Command("wl-paste", "--no-newline").Output()
-	if err != nil || len(data) == 0 || m.isSuppressed(sha256Hex(data)) {
+	data, overLimit, err := runCommandLimited(wlPasteTimeout, int64(maxTextBytes), "wl-paste", "--no-newline")
+	if err != nil || overLimit || len(data) == 0 || m.isSuppressed(sha256Hex(data)) {
 		return
 	}
 	if _, changed, err := m.store.AddText(string(data)); err == nil && changed && m.onChange != nil {
 		m.onChange()
 	}
+}
+
+func runCommandLimited(timeout time.Duration, maxBytes int64, name string, args ...string) ([]byte, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, name, args...)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, false, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, false, err
+	}
+
+	data, overLimit, readErr := readLimited(stdout, maxBytes)
+	if overLimit {
+		cancel()
+		_ = cmd.Wait()
+		return nil, true, nil
+	}
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		return nil, false, readErr
+	}
+	if waitErr != nil {
+		return nil, false, waitErr
+	}
+	return data, false, nil
+}
+
+func readLimited(r io.Reader, maxBytes int64) ([]byte, bool, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, true, nil
+	}
+	return data, false, nil
 }
 
 func parseMIMELines(out string) []string {

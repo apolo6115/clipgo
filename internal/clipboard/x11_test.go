@@ -94,3 +94,18 @@ func TestClampWindowPos(t *testing.T) {
 		t.Fatalf("tiny screen got (%d, %d), want (0, 0)", x, y)
 	}
 }
+
+func TestShouldAutoPasteTarget(t *testing.T) {
+	if !shouldAutoPasteTarget("123", "123") {
+		t.Fatalf("expected matching window IDs to allow paste")
+	}
+	if shouldAutoPasteTarget("123", "456") {
+		t.Fatalf("expected changed window ID to skip paste")
+	}
+	if !shouldAutoPasteTarget("", "456") {
+		t.Fatalf("expected unknown expected window ID to allow paste")
+	}
+	if !shouldAutoPasteTarget("123", "") {
+		t.Fatalf("expected unknown active window ID to allow paste")
+	}
+}

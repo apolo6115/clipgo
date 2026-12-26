@@ -339,3 +339,31 @@ func TestExpireDaysRemovesOldUnpinnedPreservesPinned(t *testing.T) {
 		t.Fatalf("expected expired image removed, err=%v", err)
 	}
 }
+
+func TestOpenTightensExistingDirectoryPermissions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "clipgo")
+	imagesDir := filepath.Join(dir, "images")
+	if err := os.MkdirAll(imagesDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatalf("Chmod dir: %v", err)
+	}
+	if err := os.Chmod(imagesDir, 0o755); err != nil {
+		t.Fatalf("Chmod imagesDir: %v", err)
+	}
+
+	if _, err := Open(dir, 50); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	for _, p := range []string{dir, imagesDir} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("Stat %s: %v", p, err)
+		}
+		if info.Mode().Perm() != 0o700 {
+			t.Fatalf("%s perm = %o, want 0700", p, info.Mode().Perm())
+		}
+	}
+}

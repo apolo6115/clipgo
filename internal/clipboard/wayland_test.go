@@ -61,3 +61,20 @@ func TestDecodePNGSize(t *testing.T) {
 		t.Fatalf("decodePNGSize invalid = (%d, %d), want (0, 0)", w, h)
 	}
 }
+
+func TestReadLimited(t *testing.T) {
+	data, over, err := readLimited(bytes.NewReader([]byte("abc")), 5)
+	if err != nil || over || string(data) != "abc" {
+		t.Fatalf("under limit got (%q, %v, %v)", data, over, err)
+	}
+
+	data, over, err = readLimited(bytes.NewReader([]byte("abcde")), 5)
+	if err != nil || over || string(data) != "abcde" {
+		t.Fatalf("exact limit got (%q, %v, %v)", data, over, err)
+	}
+
+	data, over, err = readLimited(bytes.NewReader([]byte("abcdef")), 5)
+	if err != nil || !over || data != nil {
+		t.Fatalf("over limit got (%q, %v, %v), want (nil, true, nil)", data, over, err)
+	}
+}

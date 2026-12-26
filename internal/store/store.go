@@ -63,8 +63,15 @@ func Open(dir string, maxUnpinned int) (*Store, error) {
 	if maxUnpinned <= 0 {
 		maxUnpinned = DefaultMaxUnpinned
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "images"), 0o700); err != nil {
+	imagesDir := filepath.Join(dir, "images")
+	if err := os.MkdirAll(imagesDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create store directory: %w", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("chmod store directory: %w", err)
+	}
+	if err := os.Chmod(imagesDir, 0o700); err != nil {
+		return nil, fmt.Errorf("chmod images directory: %w", err)
 	}
 
 	s := &Store{
@@ -433,9 +440,14 @@ func (s *Store) saveLocked() error {
 }
 
 func atomicWriteFile(path string, data []byte) error {
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(path), ".clipgo-*.tmp")
 	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := f.Write(data); err != nil {

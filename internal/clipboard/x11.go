@@ -82,6 +82,9 @@ type Manager struct {
 	autoPaste              bool
 	openNearCursor         bool
 	ignorePasswordManagers bool
+	maxTextBytes           int
+	maxImageBytes          int
+	prevWinID              string
 	suppressHash           string
 	suppressUntil          time.Time
 }
@@ -98,6 +101,8 @@ func New(clip *gdk.Clipboard, st *store.Store, onChange func()) *Manager {
 		autoPaste:              true,
 		openNearCursor:         true,
 		ignorePasswordManagers: true,
+		maxTextBytes:           store.MaxTextBytes,
+		maxImageBytes:          store.MaxImageBytes,
 	}
 
 	if session == SessionWayland {
@@ -143,7 +148,34 @@ func (m *Manager) ApplyConfig(cfg config.Config) {
 	m.autoPaste = cfg.AutoPaste
 	m.openNearCursor = cfg.OpenNearCursor
 	m.ignorePasswordManagers = cfg.IgnorePasswordManagers
+	m.maxTextBytes = cfg.MaxTextKB * 1024
+	m.maxImageBytes = cfg.MaxImageMB * 1024 * 1024
 	m.mu.Unlock()
+}
+
+func (m *Manager) snapshotLimits() (maxTextBytes, maxImageBytes int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.maxTextBytes, m.maxImageBytes
+}
+
+// CaptureActiveWindow records the currently focused X11 window before showing the popup.
+func (m *Manager) CaptureActiveWindow() {
+	if m.session != SessionX11 {
+		return
+	}
+	wid := activeWindowID()
+	m.mu.Lock()
+	m.prevWinID = wid
+	m.mu.Unlock()
+}
+
+func (m *Manager) takePrevWindowID() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	wid := m.prevWinID
+	m.prevWinID = ""
+	return wid
 }
 
 func (m *Manager) snapshotSettings() (saveImages, autoPaste, openNearCursor, ignorePasswordManagers bool) {
@@ -226,11 +258,17 @@ func (m *Manager) CopyAndPaste(item store.Item, autoPaste bool) error {
 		return fmt.Errorf("unsupported item kind %q", item.Kind)
 	}
 
+	expectedWID := m.takePrevWindowID()
 	_, cfgAutoPaste, _, _ := m.snapshotSettings()
 	if autoPaste && cfgAutoPaste && m.session == SessionX11 {
 		go func() {
 			time.Sleep(m.pasteDelay)
-			shortcut := pasteShortcutForActiveWindow()
+			activeWID := activeWindowID()
+			if !shouldAutoPasteTarget(expectedWID, activeWID) {
+				fmt.Fprintln(os.Stderr, "clipgo: active window changed, skipping auto-paste")
+				return
+			}
+			shortcut := pasteShortcutForWindowID(activeWID)
 			// shortcut: xdotool sends paste shortcut on X11, replace with Wayland backend in Phase 2
 			if err := exec.Command("xdotool", "key", "--clearmodifiers", shortcut).Run(); err != nil {
 				fmt.Fprintf(os.Stderr, "clipgo: auto-paste failed: %v\n", err)
@@ -285,15 +323,25 @@ func (m *Manager) MoveWindowNearCursor(title string, winW, winH int) {
 	x, y := clampWindowPos(cx, cy, winW, winH, sw, sh)
 	pattern := "^" + title + "$"
 	// shortcut: xdotool windowmove on X11, replace with Wayland layer-shell/compositor in Phase 2
-	_ = exec.Command("xdotool", "search", "--onlyvisible", "--name", pattern, "windowmove", strconv.Itoa(x), strconv.Itoa(y)).Run()
+	_ = exec.Command("xdotool", "search", "--onlyvisible", "--pid", strconv.Itoa(os.Getpid()), "--name", pattern, "windowmove", strconv.Itoa(x), strconv.Itoa(y)).Run()
 }
 
-func pasteShortcutForActiveWindow() string {
+func activeWindowID() string {
 	widOut, err := exec.Command("xdotool", "getactivewindow").Output()
 	if err != nil {
-		return "ctrl+v"
+		return ""
 	}
-	wid := strings.TrimSpace(string(widOut))
+	return strings.TrimSpace(string(widOut))
+}
+
+func shouldAutoPasteTarget(expectedWID, activeWID string) bool {
+	if expectedWID == "" || activeWID == "" {
+		return true
+	}
+	return activeWID == expectedWID
+}
+
+func pasteShortcutForWindowID(wid string) string {
 	if wid == "" {
 		return "ctrl+v"
 	}

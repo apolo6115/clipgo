@@ -273,6 +273,7 @@ func (w *Window) Toggle() {
 	_, _ = w.store.PruneExpired()
 	w.search.SetText("")
 	w.Refresh()
+	w.clip.CaptureActiveWindow()
 	w.lastShown = time.Now()
 	w.win.Present()
 	w.search.GrabFocus()
@@ -322,7 +323,8 @@ func (w *Window) buildRow(item store.Item) *gtk.Box {
 		meta.AddCSSClass("clipgo-meta")
 		content.Append(meta)
 	} else {
-		preview := gtk.NewLabel(normalizePreview(item.Text))
+		previewText, lineCount := formatPreview(item.Text)
+		preview := gtk.NewLabel(previewText)
 		preview.SetXAlign(0)
 		preview.SetHExpand(true)
 		preview.SetWrap(true)
@@ -331,11 +333,15 @@ func (w *Window) buildRow(item store.Item) *gtk.Box {
 		preview.SetEllipsize(pango.EllipsizeEnd)
 		content.Append(preview)
 
-		metaText := relativeTime(item.CreatedAt)
+		metaParts := make([]string, 0, 3)
 		if item.Pinned {
-			metaText = "Fijado · " + metaText
+			metaParts = append(metaParts, "Fijado")
 		}
-		meta := gtk.NewLabel(metaText)
+		if lineCount > 1 {
+			metaParts = append(metaParts, fmt.Sprintf("%d líneas", lineCount))
+		}
+		metaParts = append(metaParts, relativeTime(item.CreatedAt))
+		meta := gtk.NewLabel(strings.Join(metaParts, " · "))
 		meta.SetXAlign(0)
 		meta.AddCSSClass("dim-label")
 		meta.AddCSSClass("clipgo-meta")
@@ -402,14 +408,17 @@ func (w *Window) activateIndex(idx int) {
 	}
 }
 
-func normalizePreview(s string) string {
+func formatPreview(s string) (string, int) {
 	s = strings.TrimSpace(s)
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	lines := strings.Split(s, "\n")
 	for i := range lines {
 		lines[i] = strings.TrimSpace(lines[i])
 	}
-	return strings.Join(lines, " ")
+	if len(lines) > 1 {
+		return strings.Join(lines, " ↵ "), len(lines)
+	}
+	return s, 1
 }
 
 func relativeTime(t time.Time) string {
