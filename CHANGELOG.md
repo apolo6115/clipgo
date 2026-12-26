@@ -2,6 +2,15 @@
 
 All notable changes to **ClipGo** are documented in this file.
 
+## [1.0.1] - 2026-12-26
+
+### Added
+- Vector SVG app icon (`assets/icons/dev.clipgo.ClipGo.svg`) and Freedesktop launcher (`dev.clipgo.ClipGo.desktop` with `StartupWMClass=clipgo`), wired into GTK 4 window defaults, local install/uninstall scripts, and `.deb` packaging.
+- Automated GPG-signed **APT repository** published to GitHub Pages (`https://apolo6115.github.io/clipgo/`) on every GitHub release via `.github/workflows/publish-apt.yml`.
+
+### Fixed
+- Generic gear fallback icon shown for ClipGo in the GNOME / Zorin OS taskbar.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

@@ -71,6 +71,10 @@ func NewWindow(app *gtk.Application, st *store.Store, clip *clipboard.Manager, c
 	installCSS()
 
 	win := adw.NewApplicationWindow(app)
+	if appID := app.ApplicationID(); appID != "" {
+		gtk.WindowSetDefaultIconName(appID)
+		win.SetIconName(appID)
+	}
 	win.SetTitle("ClipGo")
 	win.SetDefaultSize(380, 500)
 	win.SetHideOnClose(true)

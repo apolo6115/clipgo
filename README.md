@@ -1,3 +1,7 @@
+<p>
+  <img src="assets/icons/dev.clipgo.ClipGo.svg" width="64" alt="ClipGo">
+</p>
+
 # ClipGo
 
 [![CI](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml/badge.svg)](https://github.com/apolo6115/clipgo/actions/workflows/ci.yml)
@@ -35,12 +39,22 @@ A native **GTK 4 + Libadwaita** clipboard manager for Linux written in **Go**, i
 
 > **Wayland note:** Install `wl-clipboard` (`sudo apt install wl-clipboard`) for background capture on Wayland. If missing, ClipGo displays an in-app notice. Wayland support is currently marked experimental until validated across live Wayland desktop sessions.
 
-## Quick Install (`.deb` on Zorin OS / Ubuntu 24.04+)
+## Quick Install (Zorin OS / Ubuntu 24.04+)
 
-Download `clipgo_1.0.0_amd64.deb` from [Releases](https://github.com/apolo6115/clipgo/releases) and run:
+### Option A: APT Repository (recommended, automatic updates)
 
 ```bash
-sudo apt install ./clipgo_1.0.0_amd64.deb
+curl -fsSL https://apolo6115.github.io/clipgo/clipgo.gpg | sudo tee /usr/share/keyrings/clipgo-archive-keyring.gpg >/dev/null
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/clipgo-archive-keyring.gpg] https://apolo6115.github.io/clipgo stable main" | sudo tee /etc/apt/sources.list.d/clipgo.list >/dev/null
+sudo apt update && sudo apt install clipgo
+```
+
+### Option B: Direct `.deb` download
+
+Download `clipgo_1.0.1_amd64.deb` from [Releases](https://github.com/apolo6115/clipgo/releases) and run:
+
+```bash
+sudo apt install ./clipgo_1.0.1_amd64.deb
 ```
 
 For Wayland sessions, also ensure `wl-clipboard` is installed:

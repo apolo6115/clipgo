@@ -1,0 +1,110 @@
+name: Publish APT Repository
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  publish-apt:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Install APT and GPG tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils gnupg gpgv
+
+      - name: Download release .deb assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p apt-repo/pool/main/c/clipgo
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --repo "$REPO" --pattern '*.deb' --dir apt-repo/pool/main/c/clipgo
+          else
+            gh release download --repo "$REPO" --pattern '*.deb' --dir apt-repo/pool/main/c/clipgo
+          fi
+          ls -la apt-repo/pool/main/c/clipgo/*.deb
+
+      - name: Generate APT repository metadata
+        run: |
+          mkdir -p apt-repo/dists/stable/main/binary-amd64
+          (cd apt-repo && dpkg-scanpackages --multiversion pool/main > dists/stable/main/binary-amd64/Packages)
+          gzip -k -9 -f apt-repo/dists/stable/main/binary-amd64/Packages
+          apt-ftparchive \
+            -o APT::FTPArchive::Release::Origin="ClipGo" \
+            -o APT::FTPArchive::Release::Label="ClipGo" \
+            -o APT::FTPArchive::Release::Suite="stable" \
+            -o APT::FTPArchive::Release::Codename="stable" \
+            -o APT::FTPArchive::Release::Architectures="amd64" \
+            -o APT::FTPArchive::Release::Components="main" \
+            release apt-repo/dists/stable > apt-repo/dists/stable/Release
+
+      - name: Sign Release metadata with GPG
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          test -n "$APT_GPG_PRIVATE_KEY" || { echo "APT_GPG_PRIVATE_KEY secret is missing" >&2; exit 1; }
+          GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          export GNUPGHOME
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_FP="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+          test -n "$KEY_FP" || { echo "Could not read imported GPG key fingerprint" >&2; exit 1; }
+
+          gpg --batch --yes --export "$KEY_FP" > apt-repo/clipgo.gpg
+          gpg --batch --yes --armor --export "$KEY_FP" > apt-repo/clipgo.asc
+          gpg --batch --yes --pinentry-mode loopback --digest-algo SHA256 -u "$KEY_FP" -abs -o apt-repo/dists/stable/Release.gpg apt-repo/dists/stable/Release
+          gpg --batch --yes --pinentry-mode loopback --digest-algo SHA256 -u "$KEY_FP" --clearsign -o apt-repo/dists/stable/InRelease apt-repo/dists/stable/Release
+
+          gpgv --keyring "$PWD/apt-repo/clipgo.gpg" apt-repo/dists/stable/Release.gpg apt-repo/dists/stable/Release
+          gpgv --keyring "$PWD/apt-repo/clipgo.gpg" apt-repo/dists/stable/InRelease
+
+      - name: Create repository landing page
+        run: |
+          cat > apt-repo/index.html <<'EOF'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>ClipGo APT Repository</title>
+          </head>
+          <body style="font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5;">
+            <h1>ClipGo APT Repository</h1>
+            <p>Install ClipGo on Zorin OS / Ubuntu 24.04+ (<code>amd64</code>) with automatic updates:</p>
+            <pre style="background: #f4f4f5; padding: 1rem; border-radius: 8px; overflow-x: auto;"><code>curl -fsSL https://apolo6115.github.io/clipgo/clipgo.gpg | sudo tee /usr/share/keyrings/clipgo-archive-keyring.gpg >/dev/null
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/clipgo-archive-keyring.gpg] https://apolo6115.github.io/clipgo stable main" | sudo tee /etc/apt/sources.list.d/clipgo.list >/dev/null
+          sudo apt update && sudo apt install clipgo</code></pre>
+            <p>Source code, docs, and releases: <a href="https://github.com/apolo6115/clipgo">github.com/apolo6115/clipgo</a></p>
+          </body>
+          </html>
+          EOF
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apt-repo
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

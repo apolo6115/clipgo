@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 022
 
-VERSION="${1:-1.0.0}"
+VERSION="${1:-1.0.1}"
 ARCH="amd64"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
@@ -20,11 +20,13 @@ mkdir -p \
   "$STAGE_DIR/usr/bin" \
   "$STAGE_DIR/etc/xdg/autostart" \
   "$STAGE_DIR/usr/share/applications" \
+  "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps" \
   "$STAGE_DIR/usr/share/doc/clipgo"
 
 cd "$ROOT_DIR"
 go build -ldflags="-s -w -X main.version=${VERSION}" -o "$STAGE_DIR/usr/bin/clipgo" ./cmd/clipgo
 chmod 0755 "$STAGE_DIR/usr/bin/clipgo"
+install -m 0644 "$ROOT_DIR/assets/icons/dev.clipgo.ClipGo.svg" "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps/dev.clipgo.ClipGo.svg"
 
 cat > "$STAGE_DIR/DEBIAN/control" <<EOF
 Package: clipgo
@@ -48,19 +50,22 @@ Type=Application
 Name=ClipGo
 Comment=Historial de portapapeles nativo estilo Win+V
 Exec=/usr/bin/clipgo --daemon
+Icon=dev.clipgo.ClipGo
 Terminal=false
 Categories=Utility;
 X-GNOME-Autostart-enabled=true
 EOF
 
-cat > "$STAGE_DIR/usr/share/applications/clipgo.desktop" <<'EOF'
+cat > "$STAGE_DIR/usr/share/applications/dev.clipgo.ClipGo.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=ClipGo
 Comment=Historial de portapapeles nativo estilo Win+V
 Exec=/usr/bin/clipgo
+Icon=dev.clipgo.ClipGo
 Terminal=false
 Categories=Utility;
+StartupWMClass=clipgo
 EOF
 
 cat > "$STAGE_DIR/usr/share/doc/clipgo/copyright" <<'EOF'
