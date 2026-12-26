@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/apolo6115/clipgo/internal/config"
+	"github.com/apolo6115/clipgo/internal/shortcut"
 	"github.com/diamondburned/gotk4-adwaita/pkg/adw"
 	"github.com/diamondburned/gotk4/pkg/gtk/v4"
 )
@@ -13,6 +14,7 @@ import (
 var (
 	expireDaysOptions = []int{0, 1, 7, 30}
 	expireDaysLabels  = []string{"Nunca", "1 día", "7 días", "30 días"}
+	shortcutLabels    = []string{"Super + V", "Ctrl + Alt + V", "Alt + V", "Super + Shift + V"}
 )
 
 func (w *Window) openPreferences() {
@@ -64,6 +66,17 @@ func (w *Window) openPreferences() {
 	behaviorGroup := adw.NewPreferencesGroup()
 	behaviorGroup.SetTitle("Comportamiento y privacidad")
 
+	shortcutRow := adw.NewComboRow()
+	shortcutRow.SetTitle("Atajo de teclado (GNOME)")
+	shortcutRow.SetSubtitle("Restaura Super + V en notificaciones si eliges otro")
+	shortcutRow.SetModel(gtk.NewStringList(shortcutLabels))
+	shortcutIdx := slices.Index(config.ValidShortcuts, w.cfg.Shortcut)
+	if shortcutIdx < 0 {
+		shortcutIdx = 0
+	}
+	shortcutRow.SetSelected(uint(shortcutIdx))
+	behaviorGroup.Add(shortcutRow)
+
 	autoPasteRow := adw.NewSwitchRow()
 	autoPasteRow.SetTitle("Pegado automático (X11)")
 	autoPasteRow.SetSubtitle("Envía Ctrl+V / Ctrl+Shift+V al seleccionar")
@@ -101,6 +114,22 @@ func (w *Window) openPreferences() {
 		idx := int(expireRow.Selected())
 		if idx >= 0 && idx < len(expireDaysOptions) {
 			w.updateConfig(func(c *config.Config) { c.ExpireDays = expireDaysOptions[idx] })
+		}
+	})
+	shortcutRow.NotifyProperty("selected", func() {
+		idx := int(shortcutRow.Selected())
+		if idx < 0 || idx >= len(config.ValidShortcuts) {
+			return
+		}
+		binding := config.ValidShortcuts[idx]
+		if binding == w.cfg.Shortcut {
+			return
+		}
+		w.updateConfig(func(c *config.Config) { c.Shortcut = binding })
+		if exe, err := os.Executable(); err == nil {
+			if err := shortcut.ApplyGNOME(exe, binding); err != nil {
+				fmt.Fprintf(os.Stderr, "clipgo: apply shortcut failed: %v\n", err)
+			}
 		}
 	})
 	autoPasteRow.NotifyProperty("active", func() {

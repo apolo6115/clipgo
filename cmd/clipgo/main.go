@@ -32,11 +32,17 @@ func main() {
 				fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
 				os.Exit(1)
 			}
-			if err := shortcut.SetupGNOME(exe); err != nil {
+			cfg := config.Default()
+			if cfgPath, err := config.DefaultPath(); err == nil {
+				if loaded, err := config.Load(cfgPath); err == nil {
+					cfg = loaded
+				}
+			}
+			if err := shortcut.ApplyGNOME(exe, cfg.Shortcut); err != nil {
 				fmt.Fprintf(os.Stderr, "clipgo: %v\n", err)
 				os.Exit(1)
 			}
-			fmt.Printf("Atajo Super + V configurado para %s\n", exe)
+			fmt.Printf("Atajo %s configurado para %s\n", cfg.Shortcut, exe)
 			os.Exit(0)
 		case "--remove-shortcut":
 			if err := shortcut.RemoveGNOME(); err != nil {

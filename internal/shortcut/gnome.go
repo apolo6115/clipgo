@@ -15,13 +15,22 @@ const (
 	trayKey              = "toggle-message-tray"
 )
 
-// SetupGNOME frees <Super>v from the GNOME message tray and binds it to binaryPath.
+// SetupGNOME binds the default <Super>v shortcut to binaryPath in GNOME.
 func SetupGNOME(binaryPath string) error {
+	return ApplyGNOME(binaryPath, "<Super>v")
+}
+
+// ApplyGNOME configures binaryPath on binding in GNOME and restores <Super>v
+// on the notification tray whenever another shortcut is selected.
+func ApplyGNOME(binaryPath, binding string) error {
 	if _, err := exec.LookPath("gsettings"); err != nil {
 		return fmt.Errorf("gsettings no encontrado: %w", err)
 	}
+	if binding == "" {
+		binding = "<Super>v"
+	}
 
-	if err := runGSettings("set", traySchema, trayKey, "['<Super>m']"); err != nil {
+	if err := runGSettings("set", traySchema, trayKey, trayBindingForShortcut(binding)); err != nil {
 		return err
 	}
 
@@ -41,7 +50,14 @@ func SetupGNOME(binaryPath string) error {
 	if err := runGSettings("set", clipgoBindingSchema, "command", binaryPath); err != nil {
 		return err
 	}
-	return runGSettings("set", clipgoBindingSchema, "binding", "<Super>v")
+	return runGSettings("set", clipgoBindingSchema, "binding", binding)
+}
+
+func trayBindingForShortcut(binding string) string {
+	if binding == "<Super>v" {
+		return "['<Super>m']"
+	}
+	return "['<Super>v', '<Super>m']"
 }
 
 // RemoveGNOME removes the ClipGo custom keybinding and restores GNOME's default <Super>v.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+VERSION="${1:-1.0.0}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN_DIR="$HOME/.local/bin"
 BIN_PATH="$BIN_DIR/clipgo"
@@ -9,9 +10,9 @@ DESKTOP_PATH="$AUTOSTART_DIR/clipgo.desktop"
 
 mkdir -p "$BIN_DIR" "$AUTOSTART_DIR"
 
-echo "Compilando clipgo en $BIN_PATH..."
+echo "Compilando clipgo v${VERSION} en $BIN_PATH..."
 cd "$ROOT_DIR"
-go build -o "$BIN_PATH" ./cmd/clipgo
+go build -ldflags="-s -w -X main.version=${VERSION}" -o "$BIN_PATH" ./cmd/clipgo
 chmod +x "$BIN_PATH"
 
 cat > "$DESKTOP_PATH" <<EOF

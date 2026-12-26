@@ -2,12 +2,24 @@
 
 All notable changes to **ClipGo** are documented in this file.
 
-## [0.4.0] - 2026-12-25
+## [1.0.0] - 2026-12-25
 
 ### Added
-- Native Libadwaita Preferences dialog (gear icon in popup header) backed by `~/.config/clipgo/config.json` (`0600`, atomic save).
+- Customizable GNOME keyboard shortcut selector inside Preferences (`Super + V`, `Ctrl + Alt + V`, `Alt + V`, `Super + Shift + V`), automatically restoring `Super + V` on the GNOME notification tray when another shortcut is chosen.
+- Multiline preview indicator (`↵` and line count) in text cards.
+- Native Libadwaita Preferences dialog (gear icon in popup header) backed by `~/.config/clipgo/config.json` (`0600`, atomic save via `os.CreateTemp`).
 - Customizable history limits: max unpinned items (`10–500`), save images toggle, max text size (`64–2048 KB`), max image size (`1–25 MB`), and auto-expiration (`Never`, `1 day`, `7 days`, `30 days` for unpinned items).
 - Behavior & privacy toggles: X11 auto-paste, X11 open near cursor, and password-manager MIME hint filtering.
+
+### Security
+- Wayland `wl-paste` reads now enforce a `2s` timeout and `io.LimitReader` bound matching configured limits.
+- X11 auto-paste verifies the active `windowID` matches the window focused before opening ClipGo.
+- Enforced `0700` on existing store/config directories and `O_EXCL` temp files (`os.CreateTemp`).
+- Added `--pid` filter to `xdotool search` and `permissions: contents: read` in GitHub Actions CI.
+
+### Support Status
+- **X11**: stable and tested daily on Zorin OS 18.1 (GNOME 46).
+- **Wayland (`wl-clipboard`)**: experimental (unit-tested; pending live Wayland session validation).
 
 ## [0.3.0] - 2026-12-14
 

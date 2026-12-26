@@ -11,26 +11,31 @@ import (
 )
 
 const (
-	MinUnpinned = 10
-	MaxUnpinned = 500
-	MinTextKB   = 64
-	MaxTextKB   = 2048
-	MinImageMB  = 1
-	MaxImageMB  = 25
+	MinUnpinned     = 10
+	MaxUnpinned     = 500
+	MinTextKB       = 64
+	MaxTextKB       = 2048
+	MinImageMB      = 1
+	MaxImageMB      = 25
+	DefaultShortcut = "<Super>v"
 )
 
-var validExpireDays = []int{0, 1, 7, 30}
+var (
+	validExpireDays = []int{0, 1, 7, 30}
+	ValidShortcuts  = []string{"<Super>v", "<Control><Alt>v", "<Alt>v", "<Super><Shift>v"}
+)
 
 // Config stores user-configurable limits and behavior preferences.
 type Config struct {
-	MaxUnpinned            int  `json:"max_unpinned"`
-	MaxTextKB              int  `json:"max_text_kb"`
-	MaxImageMB             int  `json:"max_image_mb"`
-	SaveImages             bool `json:"save_images"`
-	ExpireDays             int  `json:"expire_days"`
-	AutoPaste              bool `json:"auto_paste"`
-	OpenNearCursor         bool `json:"open_near_cursor"`
-	IgnorePasswordManagers bool `json:"ignore_password_managers"`
+	MaxUnpinned            int    `json:"max_unpinned"`
+	MaxTextKB              int    `json:"max_text_kb"`
+	MaxImageMB             int    `json:"max_image_mb"`
+	SaveImages             bool   `json:"save_images"`
+	ExpireDays             int    `json:"expire_days"`
+	Shortcut               string `json:"shortcut"`
+	AutoPaste              bool   `json:"auto_paste"`
+	OpenNearCursor         bool   `json:"open_near_cursor"`
+	IgnorePasswordManagers bool   `json:"ignore_password_managers"`
 }
 
 func Default() Config {
@@ -40,6 +45,7 @@ func Default() Config {
 		MaxImageMB:             10,
 		SaveImages:             true,
 		ExpireDays:             0,
+		Shortcut:               DefaultShortcut,
 		AutoPaste:              true,
 		OpenNearCursor:         true,
 		IgnorePasswordManagers: true,
@@ -61,6 +67,9 @@ func Normalize(cfg Config) Config {
 	cfg.MaxImageMB = clamp(cfg.MaxImageMB, MinImageMB, MaxImageMB)
 	if !slices.Contains(validExpireDays, cfg.ExpireDays) {
 		cfg.ExpireDays = 0
+	}
+	if !slices.Contains(ValidShortcuts, cfg.Shortcut) {
+		cfg.Shortcut = DefaultShortcut
 	}
 	return cfg
 }

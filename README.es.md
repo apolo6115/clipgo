@@ -13,7 +13,7 @@ Gestor de portapapeles nativo para Linux escrito en **Go** con **GTK 4 + Libadwa
 - **Atajo global `Super + V`**: servicio de instancia única (`--daemon`) que abre y oculta la ventana al instante.
 - **Texto e imágenes (PNG)**: captura en segundo plano con deduplicación SHA-256 y límites de tamaño (`512 KB` texto / `10 MB` imagen).
 - **Fijar y buscar**: conserva elementos fijados arriba del todo, filtra al escribir, elimina ítems individuales o borra todos los no fijados.
-- **Preferencias nativas (`~/.config/clipgo/config.json`)**: botón de engranaje con diálogo Libadwaita para ajustar máximo de elementos (`10–500`), límites de texto/imagen, guardar imágenes, auto-expiración (`Nunca` / `1` / `7` / `30` días), pegado automático en X11, apertura cerca del cursor y filtro de gestores de contraseñas.
+- **Preferencias nativas (`~/.config/clipgo/config.json`)**: botón de engranaje con diálogo Libadwaita para elegir el atajo de teclado en GNOME (`Super + V`, `Ctrl + Alt + V`, `Alt + V`, `Super + Shift + V`), máximo de elementos (`10–500`), límites de texto/imagen, guardar imágenes, auto-expiración (`Nunca` / `1` / `7` / `30` días), pegado automático en X11, apertura cerca del cursor y filtro de gestores de contraseñas.
 - **Privacidad**:
   - Botón de **Pausa (modo privado)** en la barra superior.
   - Filtrado automático de copias marcadas por gestores de contraseñas (`x-kde-passwordManagerHint`, `application/x-password`, `application/x-keepass`).
@@ -26,21 +26,21 @@ Gestor de portapapeles nativo para Linux escrito en **Go** con **GTK 4 + Libadwa
 
 ## Soporte X11 vs Wayland
 
-| Capacidad | X11 | Wayland (`wl-clipboard`) |
+| Capacidad | X11 (**estable**) | Wayland (**experimental**, `wl-clipboard`) |
 |---|---|---|
-| Captura en segundo plano (texto y PNG) | Sí (`GdkClipboard`) | Sí (`wl-paste --watch`) |
+| Captura en segundo plano (texto y PNG) | Sí (`GdkClipboard`) | Sí (`wl-paste --watch`, timeout 2s + límite) |
 | Copiar al portapapeles al elegir | Sí | Sí (`wl-copy`) |
-| Pegado automático (`Ctrl+V` / `Ctrl+Shift+V` en terminales) | Sí (`xdotool` + `xprop`) | Pegado manual (`Ctrl+V`) |
+| Pegado automático (`Ctrl+V` / `Ctrl+Shift+V` en terminales) | Sí (`xdotool` + `xprop` + guarda de foco) | Pegado manual (`Ctrl+V`) |
 | Abrir cerca del cursor | Sí (`xdotool`) | Posición del compositor |
 
-> **Nota sobre Wayland:** instala `wl-clipboard` (`sudo apt install wl-clipboard`) para la captura en segundo plano. Si falta, ClipGo muestra un aviso dentro de la ventana.
+> **Nota sobre Wayland:** instala `wl-clipboard` (`sudo apt install wl-clipboard`) para la captura en segundo plano. Si falta, ClipGo muestra un aviso dentro de la ventana. El soporte Wayland se considera experimental hasta validarse en sesiones Wayland reales.
 
 ## Instalación rápida (`.deb` en Zorin OS / Ubuntu 24.04+)
 
-Descarga `clipgo_0.3.0_amd64.deb` desde [Releases](https://github.com/apolo6115/clipgo/releases) e instálalo con:
+Descarga `clipgo_1.0.0_amd64.deb` desde [Releases](https://github.com/apolo6115/clipgo/releases) e instálalo con:
 
 ```bash
-sudo apt install ./clipgo_0.3.0_amd64.deb
+sudo apt install ./clipgo_1.0.0_amd64.deb
 ```
 
 En sesiones Wayland, asegúrate de tener `wl-clipboard`:

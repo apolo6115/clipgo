@@ -44,6 +44,7 @@ func TestNormalizeClampsValues(t *testing.T) {
 		MaxTextKB:   1,
 		MaxImageMB:  0,
 		ExpireDays:  14,
+		Shortcut:    "<Super>invalid",
 	})
 	if got.MaxUnpinned != MaxUnpinned {
 		t.Fatalf("MaxUnpinned = %d, want %d", got.MaxUnpinned, MaxUnpinned)
@@ -57,6 +58,9 @@ func TestNormalizeClampsValues(t *testing.T) {
 	if got.ExpireDays != 0 {
 		t.Fatalf("ExpireDays = %d, want 0", got.ExpireDays)
 	}
+	if got.Shortcut != DefaultShortcut {
+		t.Fatalf("Shortcut = %q, want %q", got.Shortcut, DefaultShortcut)
+	}
 }
 
 func TestSaveAndLoadRoundTripAndPermissions(t *testing.T) {
@@ -67,6 +71,7 @@ func TestSaveAndLoadRoundTripAndPermissions(t *testing.T) {
 		MaxImageMB:             5,
 		SaveImages:             false,
 		ExpireDays:             7,
+		Shortcut:               "<Control><Alt>v",
 		AutoPaste:              false,
 		OpenNearCursor:         true,
 		IgnorePasswordManagers: false,

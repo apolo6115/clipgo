@@ -34,3 +34,14 @@ func TestRemoveKeybindingPath(t *testing.T) {
 		t.Fatalf("remove one got %q, want %q", got, want)
 	}
 }
+
+func TestTrayBindingForShortcut(t *testing.T) {
+	if got := trayBindingForShortcut("<Super>v"); got != "['<Super>m']" {
+		t.Fatalf("Super+V got %q, want ['<Super>m']", got)
+	}
+	for _, b := range []string{"<Control><Alt>v", "<Alt>v", "<Super><Shift>v"} {
+		if got := trayBindingForShortcut(b); got != "['<Super>v', '<Super>m']" {
+			t.Fatalf("%s got %q, want ['<Super>v', '<Super>m']", b, got)
+		}
+	}
+}
